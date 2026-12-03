@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SecureExam – Online Exam System (OOP)</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--tx:#1b2333;--mut:#667085;--pri:#4f46e5;--ok:#16a34a;--bad:#dc2626;--warn:#d97706;--bd:#e3e7ef;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1420;--card:#182032;--tx:#e8ecf5;--mut:#9aa6bd;--bd:#27314a;--pri:#818cf8;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1420;--card:#182032;--tx:#e8ecf5;--mut:#9aa6bd;--bd:#27314a;--pri:#818cf8;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5}
+#app{max-width:860px;margin:0 auto;padding:16px}h1,h2,h3{margin:.2em 0}.mut{color:var(--mut);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:18px;margin:12px 0}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:9px 16px;background:var(--pri);color:#fff;font-weight:600}
+button:disabled{opacity:.4;cursor:not-allowed}button.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}button.d{background:var(--bad)}button.ok{background:var(--ok)}
+input,select,textarea{font:inherit;width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx)}
+label{display:block;font-size:.85rem;color:var(--mut);margin:8px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row select{flex:1;min-width:180px}
+.top,.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.hero{text-align:center;padding:36px 8px}.hero .logo{font-size:3rem}
+.choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.choice button{padding:26px 14px;font-size:1.05rem}
+.tabs{display:flex;gap:6px;margin:10px 0}.tabs button{background:transparent;color:var(--mut);border:1px solid var(--bd)}.tabs .on{background:var(--pri);color:#fff}
+.qi{border-top:1px solid var(--bd);padding:10px 0}.qi ul{margin:6px 0;padding-left:18px}.qi .ok{color:var(--ok);font-weight:600}
+.pill{padding:5px 12px;border-radius:99px;background:var(--bg);border:1px solid var(--bd);font-weight:700;font-variant-numeric:tabular-nums}.pill.w{color:var(--warn)}.pill.low{color:var(--bad)}.stat{display:flex;gap:8px}
+.prog{height:6px;background:var(--bd);border-radius:9px;overflow:hidden;margin:10px 0}.prog i{display:block;height:100%;background:var(--pri);transition:width .3s}
+.qt{font-size:1.2rem;margin:8px 0 14px}
+.opt{display:block;width:100%;text-align:left;background:var(--bg);color:var(--tx);border:2px solid var(--bd);margin:8px 0;padding:12px 14px}
+.opt.sel{border-color:var(--pri);background:color-mix(in srgb,var(--pri) 15%,var(--bg))}
+.nav{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.dots{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}.dots i{width:14px;height:14px;border-radius:50%;background:var(--bd);cursor:pointer}.dots .dn{background:var(--ok)}.dots .cur{outline:3px solid var(--pri)}
+table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--bd)}.scroll{overflow-x:auto}
+.tag{padding:2px 9px;border-radius:99px;font-size:.78rem;font-weight:700}.tag.a{background:#dc262622;color:var(--bad)}.tag.s{background:#16a34a22;color:var(--ok)}
+.big{font-size:3.4rem;font-weight:800;color:var(--pri)}
+#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;padding:16px;z-index:99}
+#modal .box{background:var(--card);border-radius:16px;padding:22px;max-width:460px;width:100%;max-height:80vh;overflow:auto}.rules li{margin:6px 0}
+</style></head>
+<body><div id="app"></div><div id="modal"><div class="box" id="mbox"></div></div>
+<script>
+/* =====================================================================
+   SecureExam – Object-Oriented Design
+   ENCAPSULATION : private fields (#) + getters in every class
+   ABSTRACTION   : Question is abstract; callers use isCorrect()/choices only
+   INHERITANCE   : MultipleChoiceQuestion and TrueFalseQuestion extend Question
+   POLYMORPHISM  : each subclass overrides choices/type/label; ExamSession
+                   scores any question type through the same isCorrect() call
+   COMPOSITION   : Exam has Questions · ExamSession has Exam + Monitor
+                   Database has Exams + Results · App coordinates everything
+   ===================================================================== */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const now=()=>new Date().toLocaleTimeString();
+
+/* ---------- Question hierarchy (abstraction, inheritance, polymorphism) ---------- */
+class Question{
+  #text;#answer;
+  constructor(text,answer){
+    if(new.target===Question)throw new Error('Question is abstract and cannot be instantiated');
+    this.#text=text;this.#answer=answer;
+  }
+  get text(){return this.#text}
+  get answer(){return this.#answer}
+  get choices(){throw new Error('Subclass must implement choices')}   // abstract
+  get type(){throw new Error('Subclass must implement type')}         // abstract
+  get label(){throw new Error('Subclass must implement label')}       // abstract
+  isCorrect(choiceIndex){return choiceIndex===this.#answer}
+  toJSON(){return{type:this.type,text:this.#text,choices:this.choices,answer:this.#answer}}
+  static fromJSON(o){return o.type==='tf'?new TrueFalseQuestion(o.text,o.answer):new MultipleChoiceQuestion(o.text,o.choices,o.answer)}
+}
+class MultipleChoiceQuestion extends Question{
+  #choices;
+  constructor(text,choices,answer){super(text,answer);this.#choices=[...choices]}
+  get choices(){return[...this.#choices]}
+  get type(){return'mc'}
+  get label(){return'Multiple choice'}
+}
+class TrueFalseQuestion extends Question{
+  constructor(text,answer){super(text,answer)}
+  get choices(){return['True','False']}
+  get type(){return'tf'}
+  get label(){return'True / False'}
+}
+
+/* ---------- Exam: owns its settings and questions ---------- */
+class Exam{
+  #id;#code;#title;#minutes;#maxV;#questions;
+  constructor({id=Date.now(),code,title,minutes=10,maxV=3,questions=[]}){
+    this.#id=id;this.#code=code;this.#title=title;this.#minutes=minutes;this.#maxV=maxV;
+    this.#questions=questions.map(q=>q instanceof Question?q:Question.fromJSON(q));
+  }
+  get code(){return this.#code}get title(){return this.#title}get minutes(){return this.#minutes}get maxV(){return this.#maxV}
+  get questions(){return[...this.#questions]}get size(){return this.#questions.length}
+  update({code,title,minutes,maxV}){this.#code=code;this.#title=title;this.#minutes=minutes;this.#maxV=maxV}
+  addQuestion(q){if(!(q instanceof Question))throw new TypeError('Not a Question');this.#questions.push(q)}
+  removeQuestion(i){this.#questions.splice(i,1)}
+  toJSON(){return{id:this.#id,code:this.#code,title:this.#title,minutes:this.#minutes,maxV:this.#maxV,questions:this.#questions.map(q=>q.toJSON())}}
+}
+
+/* ---------- Result: read-only record of a submission ---------- */
+class Result{
+  #d;
+  constructor(d){this.#d={...d};for(const k in d)Object.defineProperty(this,k,{get:()=>this.#d[k],enumerable:true})}
+  get percent(){return Math.round(this.#d.score/this.#d.total*100)}
+  toJSON(){return{...this.#d}}
+}
+
+/* ---------- Database: persistence + queries (localStorage) ---------- */
+class Database{
+  #key='sx2';#exams;#results;
+  constructor(){
+    let raw=null;try{raw=JSON.parse(localStorage.getItem(this.#key))}catch(e){}
+    this.#exams=(raw?.exams||[Database.SEED]).map(e=>new Exam(e));
+    this.#results=(raw?.results||[]).map(r=>new Result(r));
+  }
+  static SEED={id:1,code:'DEMO',title:'JavaScript Basics Quiz',minutes:5,maxV:3,questions:[
+    {type:'mc',text:'Which keyword declares a block-scoped variable that can be reassigned?',choices:['var','let','const','static'],answer:1},
+    {type:'mc',text:'What does "===" check in JavaScript?',choices:['Value only','Type only','Value and type','Memory address'],answer:2},
+    {type:'tf',text:'push() adds an item to the end of an array.',answer:0},
+    {type:'mc',text:'What is the output of typeof null?',choices:['"null"','"undefined"','"object"','"number"'],answer:2},
+    {type:'tf',text:'The visibilitychange event fires when the user switches to another tab.',answer:0}]};
+  get exams(){return[...this.#exams]}get results(){return[...this.#results]}
+  findExam(code){return this.#exams.find(e=>e.code===code)}
+  codeInUse(code,except){return this.#exams.some(e=>e!==except&&e.code===code)}
+  hasTaken(code,name){return this.#results.some(r=>r.code===code&&r.name.toLowerCase()===name.toLowerCase())}
+  addExam(e){this.#exams.push(e);this.save()}
+  deleteExam(e){this.#exams=this.#exams.filter(x=>x!==e);this.save()}
+  addResult(r){this.#results.push(r);this.save()}
+  clearResults(){this.#results=[];this.save()}
+  save(){try{localStorage.setItem(this.#key,JSON.stringify({exams:this.#exams,results:this.#results}))}catch(e){}}
+}
+
+/* ---------- ExamSession: one student's attempt ---------- */
+class ExamSession{
+  #exam;#student;#items;#answers=[];#index=0;#violations=0;#log=[];#endAt=0;#done=false;#timer=null;#lastV=0;
+  constructor(exam,student){
+    this.#exam=exam;this.#student=student;
+    this.#items=shuffle(exam.questions).map(q=>({q,choices:shuffle(q.choices.map((t,i)=>({t,i})))}));
+  }
+  get exam(){return this.#exam}get student(){return this.#student}get done(){return this.#done}
+  get total(){return this.#items.length}get index(){return this.#index}get current(){return this.#items[this.#index]}
+  get violations(){return this.#violations}get answered(){return this.#answers.filter(x=>x!=null).length}
+  get remaining(){return Math.max(0,Math.ceil((this.#endAt-Date.now())/1000))}
+  answerAt(k){return this.#answers[k]}
+  log(m){this.#log.push(`${now()} – ${m}`)}
+  start(onTick,onTimeUp){
+    this.#endAt=Date.now()+this.#exam.minutes*60000;this.log('Exam started');
+    this.#timer=setInterval(()=>{onTick(this.remaining);if(this.remaining<=0)onTimeUp()},500);
+  }
+  select(choiceIndex){this.#answers[this.#index]=choiceIndex}
+  goTo(k){if(k>=0&&k<this.total)this.#index=k}
+  recordViolation(reason){
+    if(this.#done||Date.now()-this.#lastV<1000)return null;   // debounce duplicate events
+    this.#lastV=Date.now();this.#violations++;this.log(`VIOLATION #${this.#violations}: ${reason}`);
+    return{count:this.#violations,exceeded:this.#violations>=this.#exam.maxV};
+  }
+  submit(reason,auto){
+    this.#done=true;clearInterval(this.#timer);
+    const score=this.#items.reduce((n,it,k)=>n+(it.q.isCorrect(this.#answers[k])?1:0),0);  // polymorphic call
+    this.log(auto?'Auto-submitted':'Submitted');
+    return new Result({name:this.#student,title:this.#exam.title,code:this.#exam.code,score,total:this.total,viol:this.#violations,auto,reason,
+      status:auto?'Auto-submitted':(reason==='Time is up'?'Time up':'Submitted'),log:[...this.#log],at:new Date().toLocaleString()});
+  }
+}
+
+/* ---------- AntiCheatMonitor: watches the browser, reports violations ---------- */
+class AntiCheatMonitor{
+  #active=false;
+  constructor(onViolation,onBlocked){
+    document.addEventListener('visibilitychange',()=>{if(this.#active&&document.hidden)onViolation('Switched tab or minimized window')});
+    window.addEventListener('blur',()=>setTimeout(()=>{if(this.#active&&!document.hidden)onViolation('Window lost focus')},150));
+    ['copy','paste','cut','contextmenu'].forEach(ev=>document.addEventListener(ev,e=>{if(this.#active){e.preventDefault();onBlocked('Blocked '+ev)}}));
+  }
+  enable(){this.#active=true}
+  disable(){this.#active=false}
+}
+
+/* ---------- App: UI controller that coordinates the objects ---------- */
+class App{
+  #db=new Database();#session=null;#monitor;#view='home';#tab='exams';#sel=0;#PASS='teacher123';
+  constructor(){
+    this.#monitor=new AntiCheatMonitor(r=>this.#onViolation(r),m=>this.#session?.log(m));
+    document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');const f=t&&this.#actions[t.dataset.a];if(f)f(t.dataset.v)});
+    document.addEventListener('change',e=>{if(e.target.id==='sel'){this.#sel=+e.target.value;this.#vTeacher()}});
+    addEventListener('beforeunload',e=>{if(this.#session&&!this.#session.done){e.preventDefault();e.returnValue=''}});
+    this.#vHome();
+  }
+  #show(h){$('#app').innerHTML=h}
+  #modal(h){$('#mbox').innerHTML=h;$('#modal').style.display='flex'}
+  #closeM=()=>{$('#modal').style.display='none'};
+  #notice(t){this.#modal(`<p>${t}</p><button data-a="closeM">OK</button>`)}
+  #val=id=>$('#'+id).value.trim();
+  get #exam(){return this.#db.exams[this.#sel]}
+
+  /* ----- views ----- */
+  #vHome(){this.#view='home';this.#show(`<div class="hero"><div class="logo">🛡️</div><h1>SecureExam</h1><p class="mut">With built-in anti-cheat monitoring</p></div>
+  <div class="choice"><button data-a="goStudent">🎓 I’m a Student</button><button data-a="goTeacher" class="g">👩‍🏫 I’m a Teacher</button></div>
+  `)}
+
+  //<p class="mut" style="text-align:center;margin-top:24px">Demo exam code: <b>DEMO</b> · Teacher password: <b>${this.#PASS}</b></p>
+
+  #vTLogin(){this.#view='tlogin';this.#show(`<div class="card"><h2>Teacher login</h2><label>Password<input id="pw" type="password" placeholder="Enter password"></label><div class="row"><button data-a="tlogin">Log in</button><button class="g" data-a="home">Back</button></div></div>`)}
+  #vTeacher(){
+    this.#view='teacher';const e=this.#exam,exams=this.#db.exams,res=this.#db.results;
+    let h=`<div class="top"><h2>Teacher Dashboard</h2><button class="g" data-a="home">Log out</button></div>
+    <div class="tabs"><button class="${this.#tab=='exams'?'on':''}" data-a="tab" data-v="exams">Exams</button><button class="${this.#tab=='res'?'on':''}" data-a="tab" data-v="res">Results (${res.length})</button></div>`;
+    if(this.#tab=='res')return this.#show(h+this.#vRes(res));
+    h+=`<div class="card"><div class="row"><select id="sel">${exams.map((x,i)=>`<option value="${i}" ${i==this.#sel?'selected':''}>${esc(x.title)} (${esc(x.code)})</option>`).join('')}</select><button data-a="newExam">+ New exam</button><button class="d" data-a="delExam">Delete</button></div></div>`;
+    if(!e)return this.#show(h+'<p class="mut">No exams yet. Create one to begin.</p>');
+    h+=`<div class="card"><h3>Exam settings</h3><div class="grid"><label>Title<input id="e_t" value="${esc(e.title)}"></label><label>Exam code<input id="e_c" value="${esc(e.code)}"></label><label>Duration (minutes)<input id="e_m" type="number" min="1" value="${e.minutes}"></label><label>Max violations<input id="e_v" type="number" min="1" value="${e.maxV}"></label></div><button data-a="saveSet">Save settings</button></div>
+    <div class="card"><h3>Add question</h3><label>Question type<select id="q_t"><option value="mc">Multiple choice</option><option value="tf">True / False (use A = True, B = False)</option></select></label><label>Question<textarea id="q_q" rows="2"></textarea></label><div class="grid">${[0,1,2,3].map(i=>`<label>Choice ${'ABCD'[i]}<input id="q_${i}"></label>`).join('')}</div><label>Correct answer<select id="q_a">${[0,1,2,3].map(i=>`<option value="${i}">${'ABCD'[i]}</option>`).join('')}</select></label><button data-a="addQ">Add question</button></div>
+    <div class="card"><h3>Questions (${e.size})</h3>${e.questions.map((q,i)=>`<div class="qi"><b>${i+1}. ${esc(q.text)}</b> <span class="mut">· ${q.label}</span><ul>${q.choices.map((c,j)=>`<li class="${q.isCorrect(j)?'ok':''}">${'ABCD'[j]}. ${esc(c)}</li>`).join('')}</ul><button class="d" data-a="delQ" data-v="${i}">Remove</button></div>`).join('')||'<p class="mut">No questions yet.</p>'}</div>`;
+    this.#show(h);
+  }
+  #vRes(res){
+    if(!res.length)return'<div class="card mut">No submissions yet.</div>';
+    return`<div class="card scroll"><table><tr><th>Student</th><th>Exam</th><th>Score</th><th>%</th><th>Violations</th><th>Status</th><th>Log</th></tr>${res.map((r,i)=>`<tr><td>${esc(r.name)}</td><td>${esc(r.title)}</td><td>${r.score}/${r.total}</td><td>${r.percent}%</td><td>${r.viol}</td><td><span class="tag ${r.auto?'a':'s'}">${esc(r.status)}</span></td><td><button class="g" data-a="log" data-v="${i}">View</button></td></tr>`).join('')}</table><br><button class="d" data-a="clearRes">Clear all results</button></div>`;
+  }
+  #vJoin(){this.#view='join';this.#show(`<div class="card"><h2>Student check-in</h2><label>Full name<input id="sn" placeholder="e.g. Juan Dela Cruz"></label><label>Exam code<input id="sc" placeholder="e.g. DEMO" style="text-transform:uppercase"></label><div class="row"><button data-a="join">Continue</button><button class="g" data-a="home">Back</button></div><p id="err" class="mut" style="color:var(--bad)"></p></div>`)}
+  #vRules(){
+    this.#view='rules';const s=this.#session,e=s.exam;
+    this.#show(`<div class="card"><h2>${esc(e.title)}</h2><p class="mut">${s.total} questions · ${e.minutes} minutes</p><h3>Exam rules</h3><ul class="rules"><li>Stay on this tab. Switching tabs or windows counts as a <b>violation</b>.</li><li>After <b>${e.maxV} violations</b>, your exam is submitted automatically.</li><li>Copy, paste and right-click are disabled and logged.</li><li>The timer cannot be paused. When time runs out, the exam is submitted.</li><li>Questions and choices are shuffled for every student.</li></ul><div class="row"><button data-a="start">I agree, start exam</button><button class="g" data-a="home">Cancel</button></div></div>`);
+  }
+  #vExam(){
+    this.#view='exam';const s=this.#session,it=s.current,k=s.index;
+    this.#show(`<div class="bar"><div><b>${esc(s.exam.title)}</b><div class="mut">${esc(s.student)}</div></div><div class="stat"><span id="tm" class="pill">--:--</span><span id="vi" class="pill w">⚠ ${s.violations}/${s.exam.maxV}</span></div></div>
+    <div class="prog"><i style="width:${s.answered/s.total*100}%"></i></div>
+    <div class="card"><div class="mut">Question ${k+1} of ${s.total} · ${it.q.label}</div><h3 class="qt">${esc(it.q.text)}</h3>${it.choices.map(o=>`<button class="opt ${s.answerAt(k)===o.i?'sel':''}" data-a="pick" data-v="${o.i}">${esc(o.t)}</button>`).join('')}</div>
+    <div class="nav"><button class="g" data-a="prev" ${k?'':'disabled'}>Previous</button><div class="dots">${Array.from({length:s.total},(_,j)=>`<i class="${j==k?'cur':s.answerAt(j)!=null?'dn':''}" data-a="go" data-v="${j}"></i>`).join('')}</div>${k<s.total-1?'<button data-a="next">Next</button>':'<button class="ok" data-a="finish">Submit</button>'}</div>`);
+    this.#tick(s.remaining);
+  }
+  #vDone(r){this.#view='done';this.#show(`<div class="card hero"><div class="mut">${r.auto?'⚠ Your exam was auto-submitted':'✅ Exam submitted'}</div><div class="big">${r.score}/${r.total}</div><h2>${r.percent}%</h2><p class="mut">${esc(r.reason)}<br>Violations recorded: ${r.viol}</p><button data-a="home">Back to home</button></div>`)}
+
+  /* ----- exam flow ----- */
+  #tick(sec){const el=$('#tm');if(!el)return;el.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');el.classList.toggle('low',sec<=60)}
+  #onViolation(reason){
+    const s=this.#session;if(!s||s.done||this.#view!=='exam')return;
+    const r=s.recordViolation(reason);if(!r)return;
+    const l=$('#vi');if(l)l.textContent=`⚠ ${r.count}/${s.exam.maxV}`;
+    if(r.exceeded)return this.#finish(`Too many violations (${reason})`,true);
+    this.#modal(`<h2>⚠ Warning ${r.count} of ${s.exam.maxV}</h2><p>You left the exam screen. This has been logged and reported to your teacher.</p><p class="mut">${s.exam.maxV-r.count} more violation(s) will auto-submit your exam.</p><button data-a="closeM">Return to exam</button>`);
+  }
+  #finish(reason,auto){
+    const s=this.#session;if(!s||s.done)return;
+    this.#monitor.disable();const r=s.submit(reason,auto);this.#db.addResult(r);this.#closeM();this.#vDone(r);this.#session=null;
+  }
+
+  /* ----- button actions ----- */
+  #actions={
+    home:()=>{this.#session?.done===false&&this.#monitor.disable();this.#session=null;this.#vHome()},
+    goStudent:()=>this.#vJoin(),goTeacher:()=>this.#vTLogin(),closeM:()=>this.#closeM(),
+    tlogin:()=>{const p=$('#pw');if(p.value===this.#PASS){this.#tab='exams';this.#vTeacher()}else{p.style.borderColor='var(--bad)';p.value='';p.placeholder='Wrong password'}},
+    tab:v=>{this.#tab=v;this.#vTeacher()},
+    newExam:()=>{this.#db.addExam(new Exam({code:'EXAM'+(this.#db.exams.length+1),title:'New Exam'}));this.#sel=this.#db.exams.length-1;this.#vTeacher()},
+    delExam:()=>{if(this.#exam)this.#modal(`<h3>Delete this exam?</h3><p class="mut">Its questions will be removed.</p><div class="row"><button class="d" data-a="delExamOk">Delete</button><button class="g" data-a="closeM">Cancel</button></div>`)},
+    delExamOk:()=>{this.#db.deleteExam(this.#exam);this.#sel=0;this.#closeM();this.#vTeacher()},
+    saveSet:()=>{
+      const e=this.#exam,c=this.#val('e_c').toUpperCase();if(!c||!this.#val('e_t'))return;
+      if(this.#db.codeInUse(c,e))return this.#notice('That exam code is already in use.');
+      e.update({code:c,title:this.#val('e_t'),minutes:Math.max(1,+this.#val('e_m')||1),maxV:Math.max(1,+this.#val('e_v')||1)});this.#db.save();this.#vTeacher();
+    },
+    addQ:()=>{
+      const type=$('#q_t').value,text=this.#val('q_q'),a=+$('#q_a').value,c=[0,1,2,3].map(i=>this.#val('q_'+i));
+      if(!text)return this.#notice('Please enter the question.');
+      if(type==='tf'){if(a>1)return this.#notice('For True / False, choose A (True) or B (False) as the answer.');this.#exam.addQuestion(new TrueFalseQuestion(text,a))}
+      else{if(c.some(x=>!x))return this.#notice('Please fill in all four choices.');this.#exam.addQuestion(new MultipleChoiceQuestion(text,c,a))}
+      this.#db.save();this.#vTeacher();
+    },
+    delQ:v=>{this.#exam.removeQuestion(+v);this.#db.save();this.#vTeacher()},
+    log:v=>{const r=this.#db.results[+v];this.#modal(`<h3>${esc(r.name)}</h3><p class="mut">${esc(r.at)} · ${esc(r.reason)}</p><ul style="padding-left:18px;font-size:.88rem">${r.log.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><button data-a="closeM">Close</button>`)},
+    clearRes:()=>{this.#db.clearResults();this.#vTeacher()},
+    join:()=>{
+      const n=this.#val('sn'),c=this.#val('sc').toUpperCase(),err=$('#err'),e=this.#db.findExam(c);
+      if(!n)return err.textContent='Please enter your name.';
+      if(!e)return err.textContent='Invalid exam code.';
+      if(!e.size)return err.textContent='This exam has no questions yet.';
+      if(this.#db.hasTaken(c,n))return err.textContent='You have already taken this exam.';
+      this.#session=new ExamSession(e,n);this.#vRules();
+    },
+    start:()=>{this.#session.start(sec=>this.#tick(sec),()=>this.#finish('Time is up',false));this.#monitor.enable();this.#vExam()},
+    pick:v=>{this.#session.select(+v);this.#vExam()},
+    next:()=>{this.#session.goTo(this.#session.index+1);this.#vExam()},
+    prev:()=>{this.#session.goTo(this.#session.index-1);this.#vExam()},
+    go:v=>{this.#session.goTo(+v);this.#vExam()},
+    finish:()=>{const un=this.#session.total-this.#session.answered;this.#modal(`<h3>Submit exam?</h3><p>${un?`You have <b>${un}</b> unanswered question(s).`:'All questions answered.'}</p><div class="row"><button class="ok" data-a="submitOk">Submit now</button><button class="g" data-a="closeM">Keep working</button></div>`)},
+    submitOk:()=>this.#finish('Submitted by student',false)
+  };
+}
+new App();
+</script></body></html>
